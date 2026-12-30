@@ -1,0 +1,225 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+* { box-sizing:border-box }
+body {
+  margin:0;
+  background:#000;
+  color:white;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  font-family:Arial,sans-serif;
+  overflow:hidden;
+}
+h2 {
+  color:#ff5b9d;
+  letter-spacing:5px;
+  text-shadow:0 0 15px #ff1768;
+  margin:20px 0 5px;
+}
+canvas {
+  width:min(96vw,720px);
+  max-height:78vh;
+  height:auto;
+}
+p {
+  color:#ff8ac5;
+  font-size:22px;
+  text-shadow:0 0 12px #ff1768;
+  margin:5px;
+}
+</style>
+</head>
+<body>
+<h2>ДЛЯ ТЕБЯ</h2>
+<canvas id="flower" width="900" height="1000"></canvas>
+<p>Цветочек, я тебя люблю</p>
+
+<script>
+const canvas=document.getElementById("flower");
+const ctx=canvas.getContext("2d");
+const W=900,H=1000;
+
+const petals=[
+"M450 390 C350 385 245 340 270 245 C290 170 380 155 450 270 C510 150 620 165 650 245 C685 345 555 390 450 390 Z",
+"M450 355 C350 330 325 255 375 205 C420 165 470 215 450 290 C495 210 555 205 580 255 C615 325 520 360 450 355 Z",
+"M450 380 C335 430 245 380 225 315 C205 250 270 220 335 280 C360 320 410 345 450 380 Z",
+"M450 380 C565 430 665 380 675 315 C690 250 625 220 565 280 C535 320 490 350 450 380 Z",
+"M450 385 C330 470 290 430 305 365 C320 310 390 310 450 385 Z",
+"M450 385 C570 470 610 430 595 365 C580 310 510 310 450 385 Z",
+"M450 370 C390 330 405 260 450 240 C500 265 510 330 450 370 Z"
+];
+
+const leaves=[
+"M450 690 C350 600 245 615 160 555 C260 530 380 575 450 690 Z",
+"M460 750 C555 630 675 630 770 570 C710 685 585 730 460 750 Z"
+];
+
+const petalPaths=petals.map(p=>new Path2D(p));
+const leafPaths=leaves.map(p=>new Path2D(p));
+const stem=new Path2D("M450 365 C460 510 435 650 460 850");
+
+const off=document.createElement("canvas");
+off.width=W; off.height=H;
+const ox=off.getContext("2d");
+
+function textShape(g,path,time,green=false) {
+  g.save();
+  g.clip(path);
+
+  for(let y=100;y<950;y+=20) {
+    const wave=Math.sin(y*.025+time*.002)*22;
+    const flow=(time*.045+y*.35)%150;
+
+    for(let x=-250;x<1150;x+=150) {
+      g.save();
+      g.translate(x-flow+wave,y);
+      g.rotate(Math.sin(x*.012+time*.001)*.035);
+      g.font="bold 16px Arial";
+      g.fillStyle=green ? "#8aff9c" :
+        (Math.sin(x*.01+y*.02+time*.003)>0
+        ? "#ff315e" : "#ffb0ca");
+      g.shadowColor=green ? "#20ff66" : "#ff174f";
+      g.shadowBlur=10;
+      g.fillText("Я ТЕБЯ ЛЮБЛЮ",0,0);
+      g.restore();
+    }
+  }
+  g.restore();
+}
+
+function drawFlower(g,time) {
+  g.clearRect(0,0,W,H);
+
+  // Стебель
+  g.save();
+  g.lineWidth=36;
+  g.lineCap="round";
+  g.strokeStyle="#163d20";
+  g.stroke(stem);
+  g.clip(stem);
+
+  for(let y=350;y<900;y+=22) {
+    for(let x=350;x<540;x+=140) {
+      g.font="bold 15px Arial";
+      g.fillStyle="#74f18a";
+      g.fillText("Я ТЕБЯ ЛЮБЛЮ",
+        x+(time*.04)%140,y);
+    }
+  }
+  g.restore();
+
+  // Листья
+  leafPaths.forEach(p=>textShape(g,p,time,true));
+
+  // Лепестки
+  petalPaths.forEach((p,i)=>textShape(g,p,time+i*120));
+
+  g.save();
+  g.strokeStyle="rgba(255,120,165,.65)";
+  g.lineWidth=2;
+  g.shadowColor="#ff174f";
+  g.shadowBlur=15;
+  petalPaths.forEach(p=>g.stroke(p));
+  g.restore();
+
+  // Центр
+  g.save();
+  g.translate(450,305);
+  g.rotate(time*.00012);
+  g.strokeStyle="#ff8bab";
+  g.lineWidth=5;
+  g.shadowColor="#ff174f";
+  g.shadowBlur=16;
+  g.beginPath();
+  g.ellipse(0,0,43,27,.4,0,Math.PI*2);
+  g.stroke();
+  g.restore();
+}
+
+let particles=[];
+let saved=false;
+let lastCycle=-1;
+
+function makeParticles(time) {
+  drawFlower(ox,time);
+  const data=ox.getImageData(0,0,W,H).data;
+  particles=[];
+
+  for(let y=0;y<H;y+=4) {
+    for(let x=0;x<W;x+=4) {
+      const i=(y*W+x)*4;
+      if(data[i+3]>50) {
+        particles.push({
+          x,y,
+          vx:180+Math.random()*430,
+          vy:(Math.random()-.5)*230,
+          color:`rgba(${data[i]},${data[i+1]},${data[i+2]},1)`,
+          size:1+Math.random()*2
+        });
+      }
+    }
+  }
+}
+
+function animate(time) {
+  ctx.clearRect(0,0,W,H);
+
+  const cycle=(time%14000)/14000;
+  let progress=0;
+
+  if(cycle>=.48 && cycle<.66) {
+    progress=(cycle-.48)/.18;
+  } else if(cycle>=.66 && cycle<.84) {
+    progress=1-(cycle-.66)/.18;
+  }
+
+  const cycleNumber=Math.floor(time/14000);
+
+  if(cycleNumber!==lastCycle) {
+    lastCycle=cycleNumber;
+    saved=false;
+  }
+
+  if(progress===0) {
+    drawFlower(ctx,time);
+    saved=false;
+  } else {
+    if(!saved) {
+      makeParticles(time);
+      saved=true;
+    }
+
+    const p=Math.max(0,Math.min(1,progress));
+
+    for(const a of particles) {
+      const wind=p*p*850;
+      const turbulence=Math.sin(a.y*.04+time*.006)*35*p;
+      const x=a.x+wind+turbulence;
+      const y=a.y+a.vy*p*2;
+
+      ctx.globalAlpha=1-p*.95;
+      ctx.fillStyle=a.color;
+      ctx.shadowColor="#ff315e";
+      ctx.shadowBlur=12;
+      ctx.beginPath();
+      ctx.arc(x,y,a.size*(1+p),0,Math.PI*2);
+      ctx.fill();
+    }
+
+    ctx.globalAlpha=1;
+    ctx.shadowBlur=0;
+  }
+
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
